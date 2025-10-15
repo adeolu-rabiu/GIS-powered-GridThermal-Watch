@@ -1,0 +1,125 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/jammy64"
+  
+  # K8s Master Node
+  config.vm.define "k8s-master" do |master|
+    master.vm.hostname = "k8s-master"
+    master.vm.network "private_network", ip: "192.168.56.10"
+    
+    master.vm.provider "virtualbox" do |vb|
+      vb.name = "k8s-master"
+      vb.memory = "4096"
+      vb.cpus = 2
+      vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]      
+      vb.customize ["modifyvm", :id, "--natdnsproxy1", "on"]
+    end
+
+    master.vm.provision "shell", inline: <<-SHELL
+      # Update system
+      apt-get update
+      apt-get upgrade -y
+
+      # Install required packages
+      apt-get install -y curl wget git apt-transport-https ca-certificates
+
+      # Disable swap
+      swapoff -a
+      sed -i '/ swap / s/^\(.*\)$/#\1/g' /etc/fstab
+
+      # Install K3s (lightweight Kubernetes)
+      curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable=traefik" sh -
+
+      # Wait for K3s to be ready
+      until kubectl get nodes 2>/dev/null; do sleep 5; done
+
+      # Get join token for workers
+      K3S_TOKEN=$(cat /var/lib/rancher/k3s/server/node-token)
+      echo $K3S_TOKEN > /vagrant/k3s-token
+
+      # Copy kubeconfig
+      mkdir -p /vagrant/.kube
+      cp /etc/rancher/k3s/k3s.yaml /vagrant/.kube/config
+      sed -i "s/127.0.0.1/192.168.56.10/" /vagrant/.kube/config
+
+      # Install Helm
+      curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+      # Install MetalLB for LoadBalancer
+      kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.13.12/config/manifests/metallb-native.yaml
+
+      # Wait for MetalLB to be ready
+      kubectl wait --namespace metallb-system \
+        --for=condition=ready pod \
+        --selector=app=metallb \
+        --timeout=90s
+
+      # Configure MetalLB IP pool
+      cat <<EOF | kubectl apply -f -
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: default
+  namespace: metallb-system
+spec:
+  addresses:
+  - 192.168.56.100-192.168.56.150
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: default
+  namespace: metallb-system
+EOF
+
+      # Install Longhorn for persistent storage
+      kubectl apply -f https://raw.githubusercontent.com/longhorn/longhorn/v1.5.3/deploy/longhorn.yaml
+
+      echo "K8s Master setup complete!"
+    SHELL
+  end
+
+  # K8s Worker Nodes
+  (1..2).each do |i|
+    config.vm.define "k8s-worker#{i}" do |worker|
+      worker.vm.hostname = "k8s-worker#{i}"
+      worker.vm.network "private_network", ip: "192.168.56.#{10+i}"      
+
+      worker.vm.provider "virtualbox" do |vb|
+        vb.name = "k8s-worker#{i}"
+        vb.memory = "8192"
+        vb.cpus = 4
+        vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]    
+        vb.customize ["modifyvm", :id, "--natdnsproxy1", "on"]
+      end
+
+      worker.vm.provision "shell", inline: <<-SHELL
+        # Update system
+        apt-get update
+        apt-get upgrade -y
+
+        # Install required packages
+        apt-get install -y curl wget git apt-transport-https ca-certificates
+
+        # Disable swap
+        swapoff -a
+        sed -i '/ swap / s/^\(.*\)$/#\1/g' /etc/fstab
+
+        # Wait for master to create token
+        until [ -f /vagrant/k3s-token ]; do
+          echo "Waiting for master node token..."
+          sleep 10
+        done
+
+        # Install K3s agent
+        K3S_TOKEN=$(cat /vagrant/k3s-token)
+        K3S_URL="https://192.168.56.10:6443"
+        curl -sfL https://get.k3s.io | K3S_URL=$K3S_URL K3S_TOKEN=$K3S_TOKEN sh -
+
+        echo "Worker node k8s-worker#{i} setup complete!"
+      SHELL
+    end
+  end
+end

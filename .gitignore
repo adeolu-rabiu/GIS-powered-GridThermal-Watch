@@ -1,0 +1,126 @@
+# ===============================
+# OS & Editor
+# ===============================
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===============================
+# Python
+# ===============================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+env/
+venv/
+ENV/
+.env
+.env.*
+*.log
+
+# ===============================
+# Node.js / React (Dashboard)
+# ===============================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dist/
+build/
+.cache/
+.next/
+*.tsbuildinfo
+
+# ===============================
+# Go (if used for stream processor)
+# ===============================
+bin/
+*.exe
+*.out
+coverage.out
+
+# ===============================
+# Terraform
+# ===============================
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate
+terraform.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*.tfvars
+*.tfvars.json
+*.tfplan
+
+# ===============================
+# Vagrant
+# ===============================
+.vagrant/
+*.box
+
+# ===============================
+# Kubernetes & Helm
+# ===============================
+# Don’t ignore YAML manifests you author — only generated files
+kubeconfig
+.kube/
+*.tmp
+
+# ===============================
+# Logs & Runtime Artifacts
+# ===============================
+*.log
+logs/
+tmp/
+*.pid
+*.seed
+
+# ===============================
+# Docker
+# ===============================
+*.tar
+docker-compose.override.yml
+**/docker-data/
+**/docker-volumes/
+
+# ===============================
+# Secrets & Keys
+# ===============================
+*.pem
+*.key
+*.crt
+*.pfx
+*.secrets
+secrets/
+config/*.secret.yaml
+**/.env.local
+
+# ===============================
+# Reports / Coverage
+# ===============================
+coverage/
+htmlcov/
+*.lcov
+
+# ===============================
+# Other generated artifacts
+# ===============================
+*.bak
+*.old
+*.orig
+*.rej
+*.zip
+*.tar.gz
+
+# ===============================
+# Ignore local ArcGIS config if exported
+# ===============================
+arcgis_config/
+arcgis_tokens.json
+*docs/*
+~scripts/*
